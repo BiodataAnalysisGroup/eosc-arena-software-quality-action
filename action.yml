@@ -19,6 +19,14 @@ inputs:
     description: 'Git ref (tag, branch or commit) of BiodataAnalysisGroup/QualityPipelines to install resqui from.'
     required: false
     default: 'v0.2.0+biodata.2'
+  dashverse-token:
+    description: 'DashVERSE API token (store it as a secret). When set, the assessment is uploaded to DashVERSE; empty skips the upload.'
+    required: false
+    default: ''
+  dashverse-endpoint:
+    description: 'DashVERSE API endpoint (its PostgREST URL), e.g. http://192.168.1.10:3000. Empty uses the public instance, https://api.dashverse.cloud.'
+    required: false
+    default: ''
   job-summary:
     description: 'Add the Markdown report to the job summary ("true" or "false").'
     required: false
@@ -38,6 +46,9 @@ outputs:
   not-run:
     description: 'Number of checks that could not be performed (e.g. a plugin needing Docker on a runner without it).'
     value: ${{ steps.run.outputs.not-run }}
+  uploaded:
+    description: 'DashVERSE upload result: "true", "false" (failed; also raises a warning) or "skipped" (no token).'
+    value: ${{ steps.run.outputs.uploaded }}
   report-json:
     description: 'Path to the JSON-LD report.'
     value: ${{ steps.run.outputs.report-json }}
@@ -72,6 +83,8 @@ runs:
         RESQUI_GITHUB_TOKEN: ${{ inputs.github-token }}
         RESQUI_FAIL_ON: ${{ inputs.fail-on }}
         RESQUI_OUTPUT_DIR: ${{ runner.temp }}/resqui-report
+        RESQUI_DASHVERSE_TOKEN: ${{ inputs.dashverse-token }}
+        RESQUI_DASHVERSE_ENDPOINT: ${{ inputs.dashverse-endpoint }}
       run: bash "$GITHUB_ACTION_PATH/scripts/run-resqui.sh"
 
     - name: Add report to job summary

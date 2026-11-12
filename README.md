@@ -47,6 +47,8 @@ report in its summary.
 | `fail-on` | *(empty)* | Comma-separated outcomes that fail the job: `fail`, `not_run`, or `fail,not_run`. Empty only reports. |
 | `github-token` | `${{ github.token }}` | Token for plugins that query the GitHub API. The default is enough for public repositories. |
 | `resqui-version` | a pinned release | Tag, branch or commit of `BiodataAnalysisGroup/QualityPipelines` to install. |
+| `dashverse-token` | *(empty)* | DashVERSE API token, from a repository secret. When set, the assessment is uploaded to DashVERSE. See [Uploading to DashVERSE](#uploading-to-dashverse). |
+| `dashverse-endpoint` | *(empty)* | DashVERSE API URL, e.g. `http://192.168.1.10:3000`. Empty uses the public instance, `https://api.dashverse.cloud`. |
 | `job-summary` | `true` | Add the Markdown report to the job summary. |
 | `artifact-name` | `resqui-report` | Name of the uploaded report artifact. Empty disables the upload. Use distinct names if the action runs more than once in a workflow. |
 
@@ -57,6 +59,7 @@ report in its summary.
 | `passed` | Number of checks whose indicator is satisfied. |
 | `failed` | Number of checks whose indicator is not satisfied. |
 | `not-run` | Number of checks that could not be performed. |
+| `uploaded` | DashVERSE upload result: `true`, `false` (failed, with a warning annotation) or `skipped` (no token). |
 | `report-json` | Path to the JSON-LD report. |
 | `report-markdown` | Path to the Markdown report. |
 
@@ -170,6 +173,29 @@ cannot fix: GitHub releases, a Software Heritage archive, a DOI, and OpenSSF
 Scorecard's repository-level checks. Step 3 leaves them out of the gate. In
 the regression, the citation check keeps passing because the README still has
 a "Citation" section.
+
+## Uploading to DashVERSE
+
+Set `dashverse-token` to upload each assessment to a
+[DashVERSE](https://github.com/EVERSE-ResearchSoftware/DashVERSE) instance,
+where it appears on the project's dashboards:
+
+```yaml
+      - uses: BiodataAnalysisGroup/eosc-arena-software-quality-action@v1
+        with:
+          dashverse-token: ${{ secrets.DASHVERSE_TOKEN }}
+          dashverse-endpoint: ${{ vars.DASHVERSE_ENDPOINT }}
+```
+
+- **Token:** create it in the DashVERSE portal (or via its backend API). It
+  belongs to one project and expires after at most 90 days, so rotate the
+  secret.
+- **Endpoint:** the instance's PostgREST URL (port 3000 on a default
+  deployment). The runner must be able to reach it: an instance on a private
+  network needs a self-hosted runner inside that network.
+- **A failed upload does not fail the job.** It raises a warning annotation
+  and sets the `uploaded` output to `false`; check the output if the upload
+  must succeed.
 
 ## Runner requirements
 

@@ -25,7 +25,8 @@ output() {  # output <file> <key>: value of key=... in a GITHUB_OUTPUT file
 
 # A stub resqui: records its arguments, writes reports according to
 # STUB_OUTCOMES (space separated, e.g. "pass fail not_run") and exits with
-# STUB_EXIT. With STUB_NO_REPORT=1 it writes nothing, like a fatal error.
+# STUB_EXIT, and reports the DashVERSE upload as STUB_UPLOAD says (ok, error,
+# or skipped when unset). With STUB_NO_REPORT=1 it writes nothing, like a fatal error.
 cat > "$WORK/resqui" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$STUB_ARGS"
@@ -45,6 +46,11 @@ json.dump({"checks": [{"outcome": o} for o in outcomes]}, open(sys.argv[1], "w")
 ' "$out" "${STUB_OUTCOMES:-}"
   echo "# report" > "$md"
 fi
+case "${STUB_UPLOAD:-}" in
+  ok) echo "Publishing summary ✔" ;;
+  error) echo "Publishing summary ✖ Request failed with 401 Unauthorized" ;;
+  *) echo "Publishing summary skipped (no DashVerse token)" ;;
+esac
 exit "${STUB_EXIT:-0}"
 EOF
 chmod +x "$WORK/resqui"
@@ -53,7 +59,7 @@ run_case() {  # run_case <name>; uses STUB_* and RESQUI_* from the caller
   export GITHUB_OUTPUT="$WORK/$1.out" STUB_ARGS="$WORK/$1.args"
   export RESQUI_BIN="$WORK/resqui" RESQUI_OUTPUT_DIR="$WORK/$1-report"
   : > "$GITHUB_OUTPUT"
-  bash "$ROOT/scripts/run-resqui.sh" > /dev/null
+  bash "$ROOT/scripts/run-resqui.sh" > "$WORK/$1.log"
   assert_eq "$1: step itself succeeds" "$?" "0"
 }
 
@@ -80,6 +86,25 @@ RESQUI_CONFIG=cfg.json RESQUI_GITHUB_TOKEN='' RESQUI_FAIL_ON='' \
   STUB_NO_REPORT=1 STUB_EXIT=1 run_case fatal
 assert_eq "fatal: exit code" "$(output "$WORK/fatal.out" exit-code)" "1"
 assert_eq "fatal: no report outputs" "$(grep -cE '^(report-|passed)' "$WORK/fatal.out")" "0"
+
+assert_eq "fatal: upload skipped" "$(output "$WORK/fatal.out" uploaded)" "skipped"
+assert_eq "plain: upload skipped" "$(output "$WORK/plain.out" uploaded)" "skipped"
+
+RESQUI_CONFIG=cfg.json RESQUI_GITHUB_TOKEN='' RESQUI_FAIL_ON='' \
+  RESQUI_DASHVERSE_TOKEN=dvtok RESQUI_DASHVERSE_ENDPOINT=http://10.0.0.5:3000 \
+  STUB_OUTCOMES="pass" STUB_EXIT=0 STUB_UPLOAD=ok run_case upload
+assert_eq "upload: dashverse token and endpoint passed" "$(tr '\n' ' ' < "$WORK/upload.args")" \
+  "-c cfg.json -o $WORK/upload-report/resqui_summary.json --md $WORK/upload-report/resqui_summary.md -d dvtok -e http://10.0.0.5:3000 "
+assert_eq "upload: uploaded" "$(output "$WORK/upload.out" uploaded)" "true"
+assert_eq "upload: resqui output still shown" "$(grep -c 'Publishing summary' "$WORK/upload.log")" "1"
+
+RESQUI_CONFIG=cfg.json RESQUI_GITHUB_TOKEN='' RESQUI_FAIL_ON='' RESQUI_DASHVERSE_TOKEN=dvtok \
+  STUB_OUTCOMES="pass" STUB_EXIT=0 STUB_UPLOAD=error run_case upload-error
+assert_eq "upload-error: token without endpoint" "$(tr '\n' ' ' < "$WORK/upload-error.args")" \
+  "-c cfg.json -o $WORK/upload-error-report/resqui_summary.json --md $WORK/upload-error-report/resqui_summary.md -d dvtok "
+assert_eq "upload-error: not uploaded" "$(output "$WORK/upload-error.out" uploaded)" "false"
+assert_eq "upload-error: warning annotation" "$(grep '^::warning' "$WORK/upload-error.log")" \
+  "::warning title=DashVERSE upload::The assessment was not uploaded: Request failed with 401 Unauthorized"
 
 echo "--- check-result.sh"
 
