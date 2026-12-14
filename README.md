@@ -27,8 +27,7 @@ the job when indicators are not met.
   collects assessments from many repositories. Uploading to it is not part of
   this action yet (the dashed arrow).
 
-The diagram's source is [`docs/everse-architecture.excalidraw`](docs/everse-architecture.excalidraw)
-(open it on [excalidraw.com](https://excalidraw.com) and export it as SVG).
+The diagram's source is [`docs/everse-architecture.excalidraw`](docs/everse-architecture.excalidraw).
 
 ## Quick start
 
