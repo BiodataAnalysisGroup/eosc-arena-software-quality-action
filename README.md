@@ -6,6 +6,30 @@ using [resqui](https://github.com/BiodataAnalysisGroup/QualityPipelines). It run
 on every push or pull request, writes a report to the job summary and can fail
 the job when indicators are not met.
 
+## How it fits into EVERSE
+
+![How this action fits into the EVERSE research software quality ecosystem](docs/everse-architecture.svg)
+
+- **Indicators:** the [EVERSE indicator catalogue](https://everse.software/indicators/website/indicators.html)
+  defines what is checked, grouped into quality dimensions (FAIRness,
+  maintainability, security, ...). Your repository lists the indicators it
+  commits to in a configuration such as `.resqui.json`.
+- **Engine:** [resqui](https://github.com/EVERSE-ResearchSoftware/QualityPipelines)
+  checks each indicator and writes a JSON-LD assessment. This action installs
+  it from [our fork](https://github.com/BiodataAnalysisGroup/QualityPipelines),
+  which adds a pass/fail outcome per check and `fail-on`.
+- **Tools:** resqui delegates each check to an existing tool (RSFC, OpenSSF
+  Scorecard, HowFairIs, ...), most of them described in the EVERSE
+  [TechRadar](https://github.com/EVERSE-ResearchSoftware/TechRadar).
+- **This action** runs resqui from your repository's workflow on every push or
+  pull request and reports the results.
+- **DashVERSE (planned):** the [EVERSE dashboard](https://github.com/EVERSE-ResearchSoftware/DashVERSE)
+  collects assessments from many repositories. Uploading to it is not part of
+  this action yet (the dashed arrow).
+
+The diagram's source is [`docs/everse-architecture.excalidraw`](docs/everse-architecture.excalidraw)
+(open it on [excalidraw.com](https://excalidraw.com) and export it as SVG).
+
 ## Quick start
 
 Add `.github/workflows/quality.yml` to your repository:
