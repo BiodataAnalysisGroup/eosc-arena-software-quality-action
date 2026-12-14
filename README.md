@@ -156,7 +156,8 @@ Some details of how the checks decide, observed in the [example](#example):
 
 [`thodkatz/everse-resqui-demo`](https://github.com/thodkatz/everse-resqui-demo/tree/example/quality-action)
 contains a small growth-curve fitting package whose history shows the action
-at work, one commit per step:
+at work, one commit per step. These runs used action `v1.0.0` (resqui
+`v0.2.0+biodata.2`); later releases can decide some checks differently.
 
 | Step | Commit | Configuration | Result |
 |---|---|---|---|
@@ -177,7 +178,9 @@ a "Citation" section.
 - **Docker** is needed by the RSFC and OpenSSF Scorecard plugins. GitHub-hosted
   Ubuntu runners have it. On self-hosted runners, install Docker or those checks
   end up `not_run`.
-- **Network access** to GitHub, Docker Hub and GHCR.
+- **Network access** to GitHub, Docker Hub and GHCR, and to `everse.software`
+  for the indicator vocabulary (optional: without it resqui skips the `@id`
+  check).
 
 The first run on a runner pulls the plugin images, which takes a few minutes.
 
@@ -192,4 +195,36 @@ The first run on a runner pulls the plugin images, which takes a few minutes.
 ## Versioning
 
 Pin a release tag (`@v1`) rather than `@main`. Each action release pins a
-tested resqui version; set `resqui-version` to try another one.
+tested resqui version; set `resqui-version` to try another one. A release that
+changes the pinned resqui version or the default configuration is a minor
+release, since results can change.
+
+### Release notes
+
+**v1.1.0**: resqui `v0.3.0+biodata.2`, based on upstream resqui `v0.3.0`.
+
+- **Renamed checks.** resqui `v0.3.0` renamed some checks to their indicator
+  names. The old names still work and print a warning; update your
+  configuration when convenient:
+
+  | Plugin | Old name | New name |
+  |---|---|---|
+  | CFFConvert | `has_citation` | `software_has_citation` |
+  | Gitleaks | `has_no_security_leak` | `no_leaked_credentials` |
+  | HowFairIs | `has_license` | `software_has_license` |
+  | OEBFAIR | `has_documentation` | `software_has_documentation` |
+  | OEBFAIR | `has_license` | `software_has_license` |
+  | OEBFAIR | `has_package` | `has_published_package` |
+  | OEBFAIR | `unique_identifier` | `persistent_and_unique_identifier` |
+- **Results can change.** The plugins are newer (e.g. OpenSSF Scorecard
+  `v5.6.0`, whose `has_no_binary_artifacts` now reads the Binary-Artifacts
+  check), and resqui warns about indicator `@id`s that are not in the EVERSE
+  vocabulary, which it downloads from `everse.software` (if that fails, the
+  check is skipped).
+- The default configuration's `has_ci_tests` `@id` is now
+  `.../indicators/has_ci_tests` (it was `has_ci-tests`, which is not in the
+  vocabulary).
+- A plugin whose tool is missing (e.g. no Docker on the runner) is reported as
+  `not_run` instead of crashing resqui.
+
+**v1.0.0**: first release, resqui `v0.2.0+biodata.2`.

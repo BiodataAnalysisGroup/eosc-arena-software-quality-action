@@ -49,3 +49,27 @@ jobs:
         env:
           OUTCOME: ${{ steps.gate.outcome }}
         run: test "$OUTCOME" = failure
+
+  # The bundled configuration (RSFC + OpenSSF Scorecard, Docker-based): every
+  # check must run. Pass/fail counts depend on this repository, so only
+  # not-run is asserted.
+  default-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run with the default configuration
+        id: default
+        uses: ./
+        with:
+          artifact-name: resqui-default
+
+      - name: Check that every check ran
+        env:
+          PASSED: ${{ steps.default.outputs.passed }}
+          FAILED: ${{ steps.default.outputs.failed }}
+          NOT_RUN: ${{ steps.default.outputs.not-run }}
+        run: |
+          echo "passed=$PASSED failed=$FAILED not-run=$NOT_RUN"
+          test "$NOT_RUN" = 0
+          test $((PASSED + FAILED)) = 14
