@@ -23,9 +23,9 @@ the job when indicators are not met.
   [TechRadar](https://github.com/EVERSE-ResearchSoftware/TechRadar).
 - **This action** runs resqui from your repository's workflow on every push or
   pull request and reports the results.
-- **DashVERSE (planned):** the [EVERSE dashboard](https://github.com/EVERSE-ResearchSoftware/DashVERSE)
-  collects assessments from many repositories. Uploading to it is not part of
-  this action yet (the dashed arrow).
+- **DashVERSE:** the [EVERSE dashboard](https://github.com/EVERSE-ResearchSoftware/DashVERSE)
+  collects assessments from many repositories. The action uploads to it when
+  you give it a token; see [Uploading to DashVERSE](#uploading-to-dashverse).
 
 The diagram's source is [`docs/everse-architecture.excalidraw`](docs/everse-architecture.excalidraw).
 
@@ -60,7 +60,8 @@ report in its summary.
    commit.
 3. Adds a Markdown report to the job summary and uploads the JSON and Markdown
    reports as a workflow artifact.
-4. Fails the job if any check has an outcome listed in `fail-on`.
+4. Uploads the assessment to DashVERSE, if `dashverse-token` is set.
+5. Fails the job if any check has an outcome listed in `fail-on`.
 
 ## Inputs
 
@@ -70,6 +71,8 @@ report in its summary.
 | `fail-on` | *(empty)* | Comma-separated outcomes that fail the job: `fail`, `not_run`, or `fail,not_run`. Empty only reports. |
 | `github-token` | `${{ github.token }}` | Token for plugins that query the GitHub API. The default is enough for public repositories. |
 | `resqui-version` | a pinned release | Tag, branch or commit of `BiodataAnalysisGroup/QualityPipelines` to install. |
+| `dashverse-token` | *(empty)* | DashVERSE API token, from a repository secret. When set, the assessment is uploaded to DashVERSE. See [Uploading to DashVERSE](#uploading-to-dashverse). |
+| `dashverse-endpoint` | *(empty)* | DashVERSE API URL, e.g. `http://192.168.1.10:3000`. A `dashverse_url` in the configuration file takes precedence; with neither, the public instance `https://api.dashverse.cloud` is used. |
 | `job-summary` | `true` | Add the Markdown report to the job summary. |
 | `artifact-name` | `resqui-report` | Name of the uploaded report artifact. Empty disables the upload. Use distinct names if the action runs more than once in a workflow. |
 
@@ -80,6 +83,7 @@ report in its summary.
 | `passed` | Number of checks whose indicator is satisfied. |
 | `failed` | Number of checks whose indicator is not satisfied. |
 | `not-run` | Number of checks that could not be performed. |
+| `uploaded` | DashVERSE upload result: `true`, `false` (a token was given but the upload failed, with a warning annotation) or `skipped` (no token). |
 | `report-json` | Path to the JSON-LD report. |
 | `report-markdown` | Path to the Markdown report. |
 
@@ -195,6 +199,36 @@ Scorecard's repository-level checks. Step 3 leaves them out of the gate. In
 the regression, the citation check keeps passing because the README still has
 a "Citation" section.
 
+## Uploading to DashVERSE
+
+Set `dashverse-token` to upload each assessment to a
+[DashVERSE](https://github.com/EVERSE-ResearchSoftware/DashVERSE) instance,
+where it appears on the project's dashboards:
+
+```yaml
+      - uses: BiodataAnalysisGroup/eosc-arena-software-quality-action@v1
+        with:
+          dashverse-token: ${{ secrets.DASHVERSE_TOKEN }}
+          dashverse-endpoint: ${{ vars.DASHVERSE_ENDPOINT }}
+```
+
+- **Token:** create it in the DashVERSE portal (or via its backend API). It
+  belongs to one project and expires after at most 90 days, so rotate the
+  secret.
+- **Endpoint:** the instance's PostgREST URL (port 3000 on a default
+  deployment). A `dashverse_url` in the configuration file takes precedence
+  over this input. If the input is empty (for example an undefined repository
+  variable), the upload goes to the public instance. The runner must be able to
+  reach the endpoint: an instance on a private network needs a self-hosted
+  runner inside that network.
+- **Self-hosted runners and public repositories:** don't trigger such a
+  workflow on `pull_request` (code from forks would run on your runner) or
+  `pull_request_target` (it would also get the token). Use `push` or
+  `workflow_dispatch`.
+- **A failed upload does not fail the job.** It raises a warning annotation
+  and sets the `uploaded` output to `false`; check the output if the upload
+  must succeed.
+
 ## Runner requirements
 
 - **Python** is set up by the action.
@@ -223,6 +257,14 @@ changes the pinned resqui version or the default configuration is a minor
 release, since results can change.
 
 ### Release notes
+
+**v1.2.0**: upload to DashVERSE, resqui `v0.3.0+biodata.3`.
+
+- resqui uploads only the fields DashVERSE can store: resqui 0.3.0 added
+  top-level `name` and `description`, which DashVERSE rejected.
+- New inputs `dashverse-token` and `dashverse-endpoint`, and a new output
+  `uploaded`. See [Uploading to DashVERSE](#uploading-to-dashverse). Without a
+  token nothing changes.
 
 **v1.1.0**: resqui `v0.3.0+biodata.2`, based on upstream resqui `v0.3.0`.
 

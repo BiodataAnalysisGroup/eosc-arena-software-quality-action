@@ -5,12 +5,16 @@
 # still run, so the exit code is passed on and check-result.sh decides.
 #
 # Inputs (environment): RESQUI_BIN, RESQUI_CONFIG, RESQUI_GITHUB_TOKEN,
-# RESQUI_FAIL_ON, RESQUI_OUTPUT_DIR, GITHUB_OUTPUT.
+# RESQUI_FAIL_ON, RESQUI_OUTPUT_DIR, RESQUI_DASHVERSE_TOKEN,
+# RESQUI_DASHVERSE_ENDPOINT, GITHUB_OUTPUT.
 set -uo pipefail
 
 mkdir -p "$RESQUI_OUTPUT_DIR"
 json="$RESQUI_OUTPUT_DIR/resqui_summary.json"
 md="$RESQUI_OUTPUT_DIR/resqui_summary.md"
+# The console log stays out of the report directory, which is uploaded as an artifact.
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
 
 args=(-c "$RESQUI_CONFIG" -o "$json" --md "$md")
 if [[ -n "${RESQUI_GITHUB_TOKEN:-}" ]]; then
@@ -19,10 +23,53 @@ fi
 if [[ -n "${RESQUI_FAIL_ON:-}" ]]; then
   args+=(--fail-on "$RESQUI_FAIL_ON")
 fi
+# DashVERSE: passed through the environment, which keeps the token off the
+# command line. Only the action's inputs decide, not the job's environment.
+# DASHVERSE_URL is read by resqui >= 0.3.0, DASHVERSE_ENDPOINT by the older
+# v0.2.0+biodata.* releases; setting both keeps an older resqui-version from
+# silently sending a private instance's token to the public one.
+unset DASHVERSE_TOKEN DASHVERSE_URL DASHVERSE_ENDPOINT
+if [[ -n "${RESQUI_DASHVERSE_TOKEN:-}" ]]; then
+  export DASHVERSE_TOKEN="$RESQUI_DASHVERSE_TOKEN"
+fi
+if [[ -n "${RESQUI_DASHVERSE_ENDPOINT:-}" ]]; then
+  export DASHVERSE_URL="$RESQUI_DASHVERSE_ENDPOINT" DASHVERSE_ENDPOINT="$RESQUI_DASHVERSE_ENDPOINT"
+fi
 
-"$RESQUI_BIN" "${args[@]}"
-code=$?
+"$RESQUI_BIN" "${args[@]}" | tee "$log"
+code=${PIPESTATUS[0]}
 echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+# resqui reports the upload on one line ("Publishing summary ✔" or
+# "✖ <error>") and exits 0 even when it fails, so read that line. With a token,
+# anything but ✔ (including no line at all, e.g. resqui stopped earlier) is a
+# failed upload.
+if [[ -z "${RESQUI_DASHVERSE_TOKEN:-}" ]]; then
+  echo "uploaded=skipped" >> "$GITHUB_OUTPUT"
+else
+  esc=$'\e'
+  line="$(sed "s/${esc}\[[0-9;]*m//g" "$log" | grep '^Publishing summary' | tail -1)"
+  publish="${line#Publishing summary }"
+  if [[ "$publish" == ✔* ]]; then
+    echo "uploaded=true" >> "$GITHUB_OUTPUT"
+  else
+    echo "uploaded=false" >> "$GITHUB_OUTPUT"
+    if [[ -z "$line" ]]; then
+      reason="resqui did not reach the upload (exit code $code)"
+    elif [[ "$publish" == ✖* ]]; then
+      reason="${publish#✖ }"
+    else
+      reason="resqui stopped during the upload (exit code $code)"
+    fi
+    # Escape for a workflow command (the reason is one line): % first, then CR.
+    reason="${reason//'%'/%25}"; reason="${reason//$'\r'/%0D}"
+    # resqui may have stopped mid-line; a workflow command must start a line.
+    if [[ -s "$log" && -n "$(tail -c1 "$log")" ]]; then
+      echo
+    fi
+    echo "::warning title=DashVERSE upload::The assessment was not uploaded: $reason"
+  fi
+fi
 
 if [[ -f "$json" ]]; then
   echo "report-json=$json" >> "$GITHUB_OUTPUT"

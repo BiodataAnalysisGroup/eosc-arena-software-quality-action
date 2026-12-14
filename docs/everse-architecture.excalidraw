@@ -3421,7 +3421,7 @@
       "backgroundColor": "transparent",
       "fillStyle": "solid",
       "strokeWidth": 2,
-      "strokeStyle": "dashed",
+      "strokeStyle": "solid",
       "roughness": 2,
       "opacity": 100,
       "groupIds": [],
@@ -3431,8 +3431,8 @@
         "type": 2
       },
       "seed": 1730812206,
-      "version": 249,
-      "versionNonce": 1118535203,
+      "version": 250,
+      "versionNonce": 1879498806,
       "isDeleted": false,
       "boundElements": [
         {
@@ -3440,7 +3440,7 @@
           "id": "3acHeR07gWtvsNMXCc4RR"
         }
       ],
-      "updated": 1797249982047,
+      "updated": 1797252213593,
       "created": 1794478546368,
       "link": null,
       "locked": false,
