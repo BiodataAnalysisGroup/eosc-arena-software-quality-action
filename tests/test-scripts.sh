@@ -31,6 +31,14 @@ cat > "$WORK/resqui" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$STUB_ARGS"
 echo "token=${DASHVERSE_TOKEN:-} url=${DASHVERSE_URL:-} endpoint=${DASHVERSE_ENDPOINT:-}" > "$STUB_ARGS.env"
+echo "rsfc=${RESQUI_RSFC_BIN:-} scorecard=${RESQUI_SCORECARD_BIN:-} gitleaks=${RESQUI_GITLEAKS_BIN:-}" > "$STUB_ARGS.tools"
+if [[ "$1" == install-tools ]]; then
+  # Like resqui install-tools: progress on stderr, export lines on stdout.
+  echo "Installing ..." >&2
+  echo "export RESQUI_RSFC_BIN=/t/bin/rsfc"
+  echo "export RESQUI_GITLEAKS_BIN='/t dir/bin/gitleaks'"
+  exit "${STUB_EXIT:-0}"
+fi
 out=""; md=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -133,6 +141,54 @@ assert_eq "upload-crash: warning on its own line" "$(grep '^::warning' "$WORK/up
 assert_eq "upload-error: not uploaded" "$(output "$WORK/upload-error.out" uploaded)" "false"
 assert_eq "upload-error: warning annotation" "$(grep '^::warning' "$WORK/upload-error.log")" \
   "::warning title=DashVERSE upload::The assessment was not uploaded: Request failed with 401 Unauthorized: 100%25 sure"
+
+RESQUI_CONFIG='' RESQUI_CONFIG_NAME=eosc-arena RESQUI_GITHUB_TOKEN='' RESQUI_FAIL_ON='' \
+  STUB_OUTCOMES="pass" STUB_EXIT=0 run_case config-name
+assert_eq "config-name: bundled configuration by name" "$(tr '\n' ' ' < "$WORK/config-name.args")" \
+  "-C eosc-arena -o $WORK/config-name-report/resqui_summary.json --md $WORK/config-name-report/resqui_summary.md "
+
+printf 'export RESQUI_RSFC_BIN=/t/bin/rsfc\nexport RESQUI_GITLEAKS_BIN=%s\n' "'/t dir/bin/gitleaks'" > "$WORK/tools.env"
+RESQUI_CONFIG='' RESQUI_CONFIG_NAME=eosc-arena RESQUI_TOOL_MODE=native RESQUI_TOOLS_ENV="$WORK/tools.env" \
+  RESQUI_SCORECARD_BIN=/from/job RESQUI_GITHUB_TOKEN='' RESQUI_FAIL_ON='' \
+  STUB_OUTCOMES="pass" STUB_EXIT=0 run_case native
+assert_eq "native: tools from install-tools only; a missing one is not-installed, never Docker" \
+  "$(cat "$WORK/native.args.tools")" "rsfc=/t/bin/rsfc scorecard=not-installed gitleaks=/t dir/bin/gitleaks"
+
+RESQUI_CONFIG='' RESQUI_CONFIG_NAME=eosc-arena RESQUI_TOOL_MODE=native RESQUI_TOOLS_ENV="$WORK/missing.env" \
+  RESQUI_GITHUB_TOKEN='' RESQUI_FAIL_ON='' STUB_OUTCOMES="not_run" STUB_EXIT=0 run_case native-no-env
+assert_eq "native without an env file: every tool not-installed" "$(cat "$WORK/native-no-env.args.tools")" \
+  "rsfc=not-installed scorecard=not-installed gitleaks=not-installed"
+
+RESQUI_CONFIG='' RESQUI_CONFIG_NAME=eosc-arena RESQUI_TOOL_MODE=docker RESQUI_TOOLS_ENV="$WORK/tools.env" \
+  RESQUI_RSFC_BIN=/from/job RESQUI_GITHUB_TOKEN='' RESQUI_FAIL_ON='' \
+  STUB_OUTCOMES="pass" STUB_EXIT=0 run_case docker
+assert_eq "docker: the job's RESQUI_*_BIN variables are ignored" "$(cat "$WORK/docker.args.tools")" \
+  "rsfc= scorecard= gitleaks="
+
+echo "--- install-tools.sh"
+
+install_case() {  # install_case <name>; uses RESQUI_CONFIG(_NAME) and STUB_EXIT from the caller
+  export STUB_ARGS="$WORK/$1.args" RESQUI_BIN="$WORK/resqui"
+  export RESQUI_TOOLS_PREFIX="$WORK/$1-tools" RESQUI_TOOLS_ENV="$WORK/$1.env"
+  bash "$ROOT/scripts/install-tools.sh" > "$WORK/$1.log" 2>&1
+  echo "$?"
+}
+
+assert_eq "install: succeeds" "$(RESQUI_CONFIG='' RESQUI_CONFIG_NAME=eosc-arena install_case install)" "0"
+assert_eq "install: arguments" "$(tr '\n' ' ' < "$WORK/install.args")" \
+  "install-tools -C eosc-arena --prefix $WORK/install-tools "
+assert_eq "install: only export lines in the env file" "$(cat "$WORK/install.env")" \
+  "export RESQUI_RSFC_BIN=/t/bin/rsfc
+export RESQUI_GITLEAKS_BIN='/t dir/bin/gitleaks'"
+assert_eq "install: config path succeeds" \
+  "$(RESQUI_CONFIG=cfg.json RESQUI_CONFIG_NAME=eosc-arena install_case install-path)" "0"
+assert_eq "install: config path wins over config-name" "$(tr '\n' ' ' < "$WORK/install-path.args")" \
+  "install-tools -c cfg.json --prefix $WORK/install-path-tools "
+assert_eq "install: a failed tool doesn't fail the step" \
+  "$(RESQUI_CONFIG='' RESQUI_CONFIG_NAME=x STUB_EXIT=1 install_case install-fail)" "0"
+assert_eq "install: failure keeps the tools that installed" "$(head -1 "$WORK/install-fail.env")" \
+  "export RESQUI_RSFC_BIN=/t/bin/rsfc"
+assert_eq "install: failure gives a warning" "$(grep -c '^::warning title=Native tools::' "$WORK/install-fail.log")" "1"
 
 echo "--- check-result.sh"
 

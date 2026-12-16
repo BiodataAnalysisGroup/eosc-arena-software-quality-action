@@ -48,7 +48,8 @@ jobs:
       - uses: BiodataAnalysisGroup/eosc-arena-software-quality-action@v1
 ```
 
-This checks the [default set of indicators](configurations/default.json) and
+This checks the [default set of indicators](#default-indicators) (resqui's
+[`eosc-arena` profile](https://github.com/BiodataAnalysisGroup/QualityPipelines/blob/main/configurations/eosc-arena/readme.md)) and
 reports the results without failing the job. Open the workflow run to see the
 report in its summary.
 
@@ -56,21 +57,26 @@ report in its summary.
 
 1. Installs resqui (from `BiodataAnalysisGroup/QualityPipelines`, pinned by
    `resqui-version`) in an isolated virtual environment.
-2. Runs the indicators listed in the configuration against the checked-out
+2. Installs the tools the configuration needs (RSFC, OpenSSF Scorecard,
+   Gitleaks) at the versions resqui pins, with `resqui install-tools`. With
+   `tool-mode: docker` it uses their Docker images instead.
+3. Runs the indicators listed in the configuration against the checked-out
    commit.
-3. Adds a Markdown report to the job summary and uploads the JSON and Markdown
+4. Adds a Markdown report to the job summary and uploads the JSON and Markdown
    reports as a workflow artifact.
-4. Uploads the assessment to DashVERSE, if `dashverse-token` is set.
-5. Fails the job if any check has an outcome listed in `fail-on`.
+5. Uploads the assessment to DashVERSE, if `dashverse-token` is set.
+6. Fails the job if any check has an outcome listed in `fail-on`.
 
 ## Inputs
 
 | Input | Default | Description |
 |---|---|---|
-| `config` | bundled [`default.json`](configurations/default.json) | Path to a resqui configuration file, relative to your repository root. |
+| `config` | *(empty)* | Path to a resqui configuration file, relative to your repository root. When set, it is used instead of `config-name`. |
+| `config-name` | `eosc-arena` | A configuration bundled with resqui: `eosc-arena` (CI-neutral, the default) or `eosc-arena-github` (adds the checks that need GitHub Actions evidence). See [Default indicators](#default-indicators). |
+| `tool-mode` | `native` | How RSFC, OpenSSF Scorecard and Gitleaks run: `native` (installed on the runner, no Docker needed) or `docker` (their Docker images). See [Runner requirements](#runner-requirements). |
 | `fail-on` | *(empty)* | Comma-separated outcomes that fail the job: `fail`, `not_run`, or `fail,not_run`. Empty only reports. |
 | `github-token` | `${{ github.token }}` | Token for plugins that query the GitHub API. The default is enough for public repositories. |
-| `resqui-version` | a pinned release | Tag, branch or commit of `BiodataAnalysisGroup/QualityPipelines` to install. |
+| `resqui-version` | a pinned release | Tag, branch or commit of `BiodataAnalysisGroup/QualityPipelines` to install. The defaults of `config-name` and `tool-mode` need `v0.3.0+biodata.4` or later; for an older release set `config` (a path) and `tool-mode: docker`. |
 | `dashverse-token` | *(empty)* | DashVERSE API token, from a repository secret. When set, the assessment is uploaded to DashVERSE. See [Uploading to DashVERSE](#uploading-to-dashverse). |
 | `dashverse-endpoint` | *(empty)* | DashVERSE API URL, e.g. `http://192.168.1.10:3000`. A `dashverse_url` in the configuration file takes precedence; with neither, the public instance `https://api.dashverse.cloud` is used. |
 | `job-summary` | `true` | Add the Markdown report to the job summary. |
@@ -95,7 +101,7 @@ Every check ends with one of three outcomes:
 |---|---|---|
 | `pass` | The indicator is satisfied. | A `LICENSE` file was found. |
 | `fail` | The indicator was checked and is not satisfied. | No dependencies are declared. |
-| `not_run` | The check could not be performed. | A Docker-based plugin on a runner without Docker. |
+| `not_run` | The check could not be performed. | A tool that could not be installed or started. |
 
 By default the action only reports. To use it as a quality gate, set `fail-on`:
 
@@ -138,29 +144,54 @@ each one:
   class, and `@id` the indicator in the
   [EVERSE indicator catalogue](https://w3id.org/everse/i/indicators/).
 - Run `resqui indicators` to list the plugins and the checks each provides.
-- Start from the [default configuration](configurations/default.json) and keep
-  the indicators your project commits to. For a quality gate, a smaller list
+- Start from the default configuration (`resqui -C detail eosc-arena` lists it;
+  the file is [`eosc-arena.json`](https://github.com/BiodataAnalysisGroup/QualityPipelines/blob/main/configurations/eosc-arena/eosc-arena.json))
+  and keep the indicators your project commits to. For a quality gate, a smaller list
   you actually meet with `fail-on: fail,not_run` works better than the full
   list with failures you have decided to accept.
 
 ### Default indicators
 
-| Indicator | Plugin | Looks at |
+The default is resqui's [`eosc-arena` profile](https://github.com/BiodataAnalysisGroup/QualityPipelines/blob/main/configurations/eosc-arena/readme.md): 23 checks that can be
+met whatever CI system builds the software. It is based on the EVERSE
+"prototype tools" tier.
+
+| Indicator | Tool | Looks at |
 |---|---|---|
 | `software_has_license` | RSFC | Commit |
-| `software_has_citation` | RSFC | Commit |
 | `software_has_documentation` | RSFC | Commit |
-| `software_has_tests` | RSFC | Commit |
 | `requirements_specified` | RSFC | Commit |
 | `versioning_standards_use` | RSFC | Commit |
-| `persistent_and_unique_identifier` | RSFC | Commit |
-| `descriptive_metadata` | RSFC | Commit and repository metadata |
+| `software_has_tests` | RSFC | Commit |
+| `software_is_containerized` | RSFC | Commit (a Dockerfile or similar) |
+| `has_contribution_guidelines` | RSFC | Commit |
 | `archived_in_software_heritage` | RSFC | Commit (Software Heritage badge) |
-| `repository_workflows` | RSFC | Commit |
+| `persistent_and_unique_identifier` | RSFC | Commit |
+| `software_has_citation` | RSFC | Commit |
+| `descriptive_metadata` | RSFC | Commit and repository metadata |
+| `archived_in_scholarly_repository` | RSFC | Commit (Zenodo badge) |
+| `codemeta_completeness` | RSFC | Commit (`codemeta.json`) |
+| `has_active_contributors` | RSFC | Commit (contributors in `codemeta.json`, `pyproject.toml`, …) |
 | `version_control_use` | RSFC | Repository |
 | `has_releases` | RSFC | Repository (GitHub releases) |
-| `has_ci_tests` | OpenSSF Scorecard | Repository (CI on merged pull requests) |
-| `has_published_package` | OpenSSF Scorecard | Repository (publishing workflows on the default branch) |
+| `support_issue_tracking` | RSFC | Repository |
+| `no_critical_vulnerability` | OpenSSF Scorecard | Repository |
+| `has_no_binary_artifacts` | OpenSSF Scorecard | Repository |
+| `project_is_active` | OpenSSF Scorecard | Repository (activity in the last 90 days) |
+| `dependency_management` | OpenSSF Scorecard | Repository (Dependabot, Renovate, …) |
+| `human_code_review_requirement` | OpenSSF Scorecard | Repository (reviewed changes) |
+| `no_leaked_credentials` | Gitleaks | Repository (full git history) |
+
+**Private repositories:** Gitleaks clones the repository itself, without the
+credentials `actions/checkout` uses, so on a private repository
+`no_leaked_credentials` ends up `not_run`. Use a configuration without it
+(`config`), or leave `not_run` out of `fail-on`.
+
+`config-name: eosc-arena-github` adds five checks that only recognise evidence
+produced by GitHub Actions (or GitLab CI): `repository_workflows` (RSFC) and
+`has_ci_tests`, `has_published_package`, `static_analysis_common_vulnerabilities`
+and `uses_tool_for_warnings_and_mistakes` (OpenSSF Scorecard). Software built
+and tested by another CI fails these even when it follows the practice.
 
 "Commit" indicators assess the checked-out commit, so they reflect the branch
 or pull request being tested. "Repository" indicators look at the repository on
@@ -231,15 +262,18 @@ where it appears on the project's dashboards:
 
 ## Runner requirements
 
-- **Python** is set up by the action.
-- **Docker** is needed by the RSFC and OpenSSF Scorecard plugins. GitHub-hosted
-  Ubuntu runners have it. On self-hosted runners, install Docker or those checks
-  end up `not_run`.
-- **Network access** to GitHub, Docker Hub and GHCR, and to `everse.software`
-  for the indicator vocabulary (optional: without it resqui skips the `@id`
-  check).
-
-The first run on a runner pulls the plugin images, which takes a few minutes.
+- **Python** and **uv** are set up by the action. With the default
+  `tool-mode: native`, `resqui install-tools` installs the tools on each run:
+  RSFC with uv in its own Python 3.12 environment (about 1.3 GB, mostly
+  libraries RSFC pulls in), and the OpenSSF Scorecard and Gitleaks release
+  binaries, checked against their published checksums. **No Docker needed**,
+  which suits self-hosted runners that run in containers.
+- **Docker** is needed only with `tool-mode: docker`. GitHub-hosted Ubuntu
+  runners have it. Without it, those checks end up `not_run`. The first run on
+  a runner pulls the images (RSFC's is about 2.5 GB).
+- **Network access** to GitHub, PyPI and uv's Python downloads (native mode)
+  or Docker Hub and GHCR (Docker mode), and to `everse.software` for the
+  indicator vocabulary (optional: without it resqui skips the `@id` check).
 
 ## Reports
 
@@ -257,6 +291,39 @@ changes the pinned resqui version or the default configuration is a minor
 release, since results can change.
 
 ### Release notes
+
+**v1.3.0**: a CI-neutral default, native tools, resqui `v0.3.0+biodata.4`.
+
+- **The default configuration changed** to resqui's [`eosc-arena` profile](https://github.com/BiodataAnalysisGroup/QualityPipelines/blob/main/configurations/eosc-arena/readme.md)
+  (23 checks), which can be met whatever CI builds the software. Results change:
+  - Removed: `repository_workflows`, `has_ci_tests` and `has_published_package`,
+    which only recognise GitHub Actions (or GitLab CI) evidence. Get them back
+    with `config-name: eosc-arena-github`.
+  - Added: `software_is_containerized`, `has_contribution_guidelines`,
+    `support_issue_tracking`, `archived_in_scholarly_repository`,
+    `codemeta_completeness`, `has_active_contributors` (RSFC);
+    `no_critical_vulnerability`, `has_no_binary_artifacts`,
+    `project_is_active`, `dependency_management`,
+    `human_code_review_requirement` (OpenSSF Scorecard);
+    `no_leaked_credentials` (Gitleaks).
+  - The action's own `configurations/default.json` is gone. New input
+    `config-name` selects a configuration bundled with resqui.
+- **Native tools by default.** RSFC, OpenSSF Scorecard and Gitleaks are
+  installed on the runner by `resqui install-tools` and run without Docker.
+  New input `tool-mode: docker` keeps the Docker images. Both modes gave
+  identical results in our tests, and native was faster on GitHub-hosted
+  runners (61 s against 105 s for the default configuration, install
+  included). A tool that fails to install gives a warning, and its checks
+  are `not_run`.
+- **Private repositories:** the new default includes Gitleaks'
+  `no_leaked_credentials`, which is `not_run` on a private repository (see
+  [Default indicators](#default-indicators)).
+- **Older resqui releases:** with `resqui-version` older than
+  `v0.3.0+biodata.4`, set `config` and `tool-mode: docker`.
+- **RSFC `0.2.3`** (was `0.2.0`).
+- **Security fix:** when OpenSSF Scorecard failed in Docker mode, its error
+  message, and with it the report, could contain the GitHub token. The token
+  now goes through the environment.
 
 **v1.2.0**: upload to DashVERSE, resqui `v0.3.0+biodata.3`.
 

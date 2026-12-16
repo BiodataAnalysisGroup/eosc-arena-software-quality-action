@@ -4,9 +4,17 @@ author: 'BiodataAnalysisGroup'
 
 inputs:
   config:
-    description: 'Path to a resqui configuration file, relative to the repository root. Defaults to the configuration bundled with this action.'
+    description: 'Path to a resqui configuration file, relative to the repository root. When set, it is used instead of config-name.'
     required: false
     default: ''
+  config-name:
+    description: 'Name of a configuration bundled with resqui (resqui -C), used when config is empty: "eosc-arena" (CI-neutral) or "eosc-arena-github" (adds checks that need GitHub Actions evidence).'
+    required: false
+    default: 'eosc-arena'
+  tool-mode:
+    description: 'How RSFC, OpenSSF Scorecard and Gitleaks run: "native" (installed on the runner by resqui install-tools, no Docker needed) or "docker" (their Docker images).'
+    required: false
+    default: 'native'
   github-token:
     description: 'GitHub token used by plugins that query the GitHub API (HowFairIs, OpenSSF Scorecard).'
     required: false
@@ -16,9 +24,9 @@ inputs:
     required: false
     default: ''
   resqui-version:
-    description: 'Git ref (tag, branch or commit) of BiodataAnalysisGroup/QualityPipelines to install resqui from.'
+    description: 'Git ref (tag, branch or commit) of BiodataAnalysisGroup/QualityPipelines to install resqui from. The defaults of config-name and tool-mode need v0.3.0+biodata.4 or later; for an older release set config (a path) and tool-mode: docker.'
     required: false
-    default: 'v0.3.0+biodata.3'
+    default: 'v0.3.0+biodata.4'
   dashverse-token:
     description: 'DashVERSE API token (store it as a secret). When set, the assessment is uploaded to DashVERSE; empty skips the upload.'
     required: false
@@ -44,7 +52,7 @@ outputs:
     description: 'Number of checks whose indicator is not satisfied.'
     value: ${{ steps.run.outputs.failed }}
   not-run:
-    description: 'Number of checks that could not be performed (e.g. a plugin needing Docker on a runner without it).'
+    description: 'Number of checks that could not be performed (e.g. a tool that could not be installed or started).'
     value: ${{ steps.run.outputs.not-run }}
   uploaded:
     description: 'DashVERSE upload result: "true", "false" (a token was given but the upload failed; also raises a warning) or "skipped" (no token).'
@@ -68,18 +76,51 @@ runs:
       shell: bash
       env:
         RESQUI_VERSION: ${{ inputs.resqui-version }}
+        TOOL_MODE: ${{ inputs.tool-mode }}
+        CONFIG: ${{ inputs.config }}
       run: |
+        if [[ "$TOOL_MODE" != native && "$TOOL_MODE" != docker ]]; then
+          echo "::error title=tool-mode::tool-mode must be \"native\" or \"docker\", got \"$TOOL_MODE\""
+          exit 1
+        fi
         python -m venv "$RUNNER_TEMP/resqui-venv"
         "$RUNNER_TEMP/resqui-venv/bin/python" -m pip install --quiet --upgrade pip
-        "$RUNNER_TEMP/resqui-venv/bin/python" -m pip install --quiet \
-          "git+https://github.com/BiodataAnalysisGroup/QualityPipelines.git@${RESQUI_VERSION}"
+        packages=("git+https://github.com/BiodataAnalysisGroup/QualityPipelines.git@${RESQUI_VERSION}")
+        if [[ "$TOOL_MODE" == native ]]; then
+          # resqui install-tools installs RSFC with uv (--with-executables-from).
+          packages+=("uv>=0.13")
+        fi
+        "$RUNNER_TEMP/resqui-venv/bin/python" -m pip install --quiet "${packages[@]}"
+        # Bundled configurations by name (-C with other options) and
+        # install-tools came with resqui v0.3.0+biodata.4.
+        usage="$("$RUNNER_TEMP/resqui-venv/bin/resqui" --help)"
+        if [[ ( "$TOOL_MODE" == native || -z "$CONFIG" ) && "$usage" != *install-tools* ]]; then
+          echo "::error title=resqui-version::resqui-version $RESQUI_VERSION is older than v0.3.0+biodata.4, which config-name and tool-mode: native need. Set config (a path) and tool-mode: docker to use it."
+          exit 1
+        fi
+
+    - name: Install native tools
+      if: inputs.tool-mode == 'native'
+      shell: bash
+      env:
+        RESQUI_BIN: ${{ runner.temp }}/resqui-venv/bin/resqui
+        RESQUI_CONFIG: ${{ inputs.config }}
+        RESQUI_CONFIG_NAME: ${{ inputs.config-name }}
+        RESQUI_TOOLS_PREFIX: ${{ runner.temp }}/resqui-tools
+        RESQUI_TOOLS_ENV: ${{ runner.temp }}/resqui-tools.env
+      # The venv first on PATH, so resqui finds the uv installed above rather
+      # than an older one on a self-hosted runner.
+      run: PATH="$RUNNER_TEMP/resqui-venv/bin:$PATH" bash "$GITHUB_ACTION_PATH/scripts/install-tools.sh"
 
     - name: Run resqui
       id: run
       shell: bash
       env:
         RESQUI_BIN: ${{ runner.temp }}/resqui-venv/bin/resqui
-        RESQUI_CONFIG: ${{ inputs.config || format('{0}/configurations/default.json', github.action_path) }}
+        RESQUI_CONFIG: ${{ inputs.config }}
+        RESQUI_CONFIG_NAME: ${{ inputs.config-name }}
+        RESQUI_TOOL_MODE: ${{ inputs.tool-mode }}
+        RESQUI_TOOLS_ENV: ${{ runner.temp }}/resqui-tools.env
         RESQUI_GITHUB_TOKEN: ${{ inputs.github-token }}
         RESQUI_FAIL_ON: ${{ inputs.fail-on }}
         RESQUI_OUTPUT_DIR: ${{ runner.temp }}/resqui-report

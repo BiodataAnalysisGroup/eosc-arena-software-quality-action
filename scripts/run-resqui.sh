@@ -4,9 +4,10 @@
 # This step never fails on its own: the job summary and artifact steps must
 # still run, so the exit code is passed on and check-result.sh decides.
 #
-# Inputs (environment): RESQUI_BIN, RESQUI_CONFIG, RESQUI_GITHUB_TOKEN,
-# RESQUI_FAIL_ON, RESQUI_OUTPUT_DIR, RESQUI_DASHVERSE_TOKEN,
-# RESQUI_DASHVERSE_ENDPOINT, GITHUB_OUTPUT.
+# Inputs (environment): RESQUI_BIN, RESQUI_CONFIG (a path; empty uses
+# RESQUI_CONFIG_NAME, a configuration bundled with resqui), RESQUI_TOOL_MODE,
+# RESQUI_TOOLS_ENV, RESQUI_GITHUB_TOKEN, RESQUI_FAIL_ON, RESQUI_OUTPUT_DIR,
+# RESQUI_DASHVERSE_TOKEN, RESQUI_DASHVERSE_ENDPOINT, GITHUB_OUTPUT.
 set -uo pipefail
 
 mkdir -p "$RESQUI_OUTPUT_DIR"
@@ -16,13 +17,34 @@ md="$RESQUI_OUTPUT_DIR/resqui_summary.md"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
-args=(-c "$RESQUI_CONFIG" -o "$json" --md "$md")
+# shellcheck source=SCRIPTDIR/config-args.sh
+source "$(dirname "$0")/config-args.sh"
+args=("${config_args[@]}" -o "$json" --md "$md")
 if [[ -n "${RESQUI_GITHUB_TOKEN:-}" ]]; then
   args+=(-t "$RESQUI_GITHUB_TOKEN")
 fi
 if [[ -n "${RESQUI_FAIL_ON:-}" ]]; then
   args+=(--fail-on "$RESQUI_FAIL_ON")
 fi
+# Tools: in native mode, the RESQUI_<TOOL>_BIN variables written by
+# install-tools.sh; in Docker mode none, even if the job's environment sets
+# them. Only the action's inputs decide.
+tool_vars=(RESQUI_RSFC_BIN RESQUI_SCORECARD_BIN RESQUI_GITLEAKS_BIN)
+unset "${tool_vars[@]}"
+if [[ "${RESQUI_TOOL_MODE:-docker}" == native ]]; then
+  if [[ -f "${RESQUI_TOOLS_ENV:-}" ]]; then
+    # shellcheck disable=SC1090
+    source "$RESQUI_TOOLS_ENV"
+  fi
+  # A tool that wasn't installed must not fall back to Docker: resqui
+  # reports its checks as not_run ("<VAR>=not-installed: command not found").
+  for var in "${tool_vars[@]}"; do
+    if [[ -z "${!var:-}" ]]; then
+      export "$var=not-installed"
+    fi
+  done
+fi
+
 # DashVERSE: passed through the environment, which keeps the token off the
 # command line. Only the action's inputs decide, not the job's environment.
 # DASHVERSE_URL is read by resqui >= 0.3.0, DASHVERSE_ENDPOINT by the older

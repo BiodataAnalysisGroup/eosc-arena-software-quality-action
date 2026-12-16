@@ -50,10 +50,15 @@ jobs:
           OUTCOME: ${{ steps.gate.outcome }}
         run: test "$OUTCOME" = failure
 
-  # The bundled configuration (RSFC + OpenSSF Scorecard, Docker-based): every
-  # check must run. Pass/fail counts depend on this repository, so only
-  # not-run is asserted.
+  # The default configuration (resqui's eosc-arena profile: RSFC, OpenSSF
+  # Scorecard, Gitleaks), once with native tools (the default) and once with
+  # their Docker images. Every check must run, and both modes must agree.
+  # Pass/fail counts depend on this repository, so only not-run is asserted.
   default-config:
+    strategy:
+      fail-fast: false
+      matrix:
+        tool-mode: [native, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,7 +67,8 @@ jobs:
         id: default
         uses: ./
         with:
-          artifact-name: resqui-default
+          tool-mode: ${{ matrix.tool-mode }}
+          artifact-name: resqui-default-${{ matrix.tool-mode }}
 
       - name: Check that every check ran
         env:
@@ -72,4 +78,31 @@ jobs:
         run: |
           echo "passed=$PASSED failed=$FAILED not-run=$NOT_RUN"
           test "$NOT_RUN" = 0
-          test $((PASSED + FAILED)) = 14
+          test $((PASSED + FAILED)) = 23
+
+  modes-agree:
+    needs: default-config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: resqui-default-*
+      - name: Compare native and Docker outcomes
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          def outcomes(mode):
+              report = json.load(open(f"resqui-default-{mode}/resqui_summary.json"))
+              return {
+                  (c["assessesIndicator"]["@id"], c["checkingSoftware"]["name"]): c["outcome"]
+                  for c in report["checks"]
+              }
+
+          native, docker = outcomes("native"), outcomes("docker")
+          differ = sorted(k for k in native.keys() | docker.keys() if native.get(k) != docker.get(k))
+          for key in differ:
+              print(f"{key}: native={native.get(key)} docker={docker.get(key)}")
+          print(f"{len(native)} checks, {len(differ)} differ")
+          raise SystemExit(1 if differ else 0)
+          EOF
