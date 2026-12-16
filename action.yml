@@ -26,7 +26,7 @@ inputs:
   resqui-version:
     description: 'Git ref (tag, branch or commit) of BiodataAnalysisGroup/QualityPipelines to install resqui from. The defaults of config-name and tool-mode need v0.3.0+biodata.4 or later; for an older release set config (a path) and tool-mode: docker.'
     required: false
-    default: 'v0.3.0+biodata.4'
+    default: 'v0.3.0+biodata.5'
   dashverse-token:
     description: 'DashVERSE API token (store it as a secret). When set, the assessment is uploaded to DashVERSE; empty skips the upload.'
     required: false

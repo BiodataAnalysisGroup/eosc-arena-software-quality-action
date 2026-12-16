@@ -78,7 +78,7 @@ jobs:
         run: |
           echo "passed=$PASSED failed=$FAILED not-run=$NOT_RUN"
           test "$NOT_RUN" = 0
-          test $((PASSED + FAILED)) = 23
+          test $((PASSED + FAILED)) = 20
 
   modes-agree:
     needs: default-config

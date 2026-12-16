@@ -152,7 +152,7 @@ each one:
 
 ### Default indicators
 
-The default is resqui's [`eosc-arena` profile](https://github.com/BiodataAnalysisGroup/QualityPipelines/blob/main/configurations/eosc-arena/readme.md): 23 checks that can be
+The default is resqui's [`eosc-arena` profile](https://github.com/BiodataAnalysisGroup/QualityPipelines/blob/main/configurations/eosc-arena/readme.md): 20 checks that can be
 met whatever CI system builds the software. It is based on the EVERSE
 "prototype tools" tier.
 
@@ -177,9 +177,6 @@ met whatever CI system builds the software. It is based on the EVERSE
 | `support_issue_tracking` | RSFC | Repository |
 | `no_critical_vulnerability` | OpenSSF Scorecard | Repository |
 | `has_no_binary_artifacts` | OpenSSF Scorecard | Repository |
-| `project_is_active` | OpenSSF Scorecard | Repository (activity in the last 90 days) |
-| `dependency_management` | OpenSSF Scorecard | Repository (Dependabot, Renovate, …) |
-| `human_code_review_requirement` | OpenSSF Scorecard | Repository (reviewed changes) |
 | `no_leaked_credentials` | Gitleaks | Repository (full git history) |
 
 **Private repositories:** Gitleaks clones the repository itself, without the
@@ -192,6 +189,13 @@ produced by GitHub Actions (or GitLab CI): `repository_workflows` (RSFC) and
 `has_ci_tests`, `has_published_package`, `static_analysis_common_vulnerabilities`
 and `uses_tool_for_warnings_and_mistakes` (OpenSSF Scorecard). Software built
 and tested by another CI fails these even when it follows the practice.
+
+Three OpenSSF Scorecard checks are left out of both profiles pending a
+decision, since they may not fit published software such as models in a
+catalogue: `project_is_active` (a finished, stable project has no recent
+activity), `human_code_review_requirement` (needs reviewed pull requests on
+GitHub) and `dependency_management` (Dependabot or Renovate configuration).
+Add them to your own `config` to use them.
 
 "Commit" indicators assess the checked-out commit, so they reflect the branch
 or pull request being tested. "Repository" indicators look at the repository on
@@ -291,6 +295,15 @@ changes the pinned resqui version or the default configuration is a minor
 release, since results can change.
 
 ### Release notes
+
+**v1.4.0**: default profile without three Scorecard checks, resqui `v0.3.0+biodata.5`.
+
+- **The default configuration has 20 checks** (was 23): resqui's
+  `eosc-arena` profile leaves out `project_is_active`,
+  `human_code_review_requirement` and `dependency_management` pending a
+  decision (see [Default indicators](#default-indicators)).
+  `eosc-arena-github` drops them too (25 checks). Results change only by
+  those three checks.
 
 **v1.3.0**: a CI-neutral default, native tools, resqui `v0.3.0+biodata.4`.
 
